@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hashicorp/mdns"
 	"github.com/mikael-kolanowski/drop/cmd/service"
 	"github.com/spf13/cobra"
 )
@@ -31,21 +30,10 @@ to quickly create a Cobra application.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Println("root called")
 
-		host, err := os.Hostname()
+		server, err := service.Advertise()
 		if err != nil {
 			return err
 		}
-		info := []string{"PeerId goes here", "version info goes here"}
-		entry, err := mdns.NewMDNSService(host, service.ServiceDNSName, "", "", 8000, nil, info)
-		if err != nil {
-			return err
-		}
-
-		server, err := mdns.NewServer(&mdns.Config{Zone: entry})
-		if err != nil {
-			return err
-		}
-
 		defer server.Shutdown()
 
 		// Clean exit.
