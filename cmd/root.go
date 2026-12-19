@@ -21,13 +21,44 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 
+	Args: validateInput,
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("root called")
 	},
 }
 
-// Execute adds all child commands to the root command and sets flags appropriately.
-// This is called by main.main(). It only needs to happen once to the rootCmd.
+func validateInput(cmd *cobra.Command, args []string) error {
+	if len(args) > 1 {
+		return fmt.Errorf("accepts at most 1 filepath argument, received %d", len(args))
+	}
+
+	textFlag := cmd.Flags().Lookup("text")
+	stdin, err := cmd.Flags().GetBool("stdin")
+	if err != nil {
+		return err
+	}
+
+	hasFile := len(args) == 1
+	hasText := textFlag != nil && textFlag.Changed
+	hasStdin := stdin
+
+	count := 0
+	for _, present := range []bool{hasFile, hasText, hasStdin} {
+		if present {
+			count++
+		}
+	}
+
+	if count == 0 {
+		return fmt.Errorf("must provide one of: a filepath argument, --text, or --stdin")
+	}
+	if count > 1 {
+		return fmt.Errorf("provide only one of: a filepath argument, --text, or --stdin")
+	}
+
+	return nil
+}
+
 func Execute() {
 	err := rootCmd.Execute()
 	if err != nil {
