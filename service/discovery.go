@@ -11,13 +11,13 @@ const serviceDNSName = "_drop._tcp"
 
 type Peer = mdns.ServiceEntry
 
-func Advertise() (*mdns.Server, error) {
+func Advertise(port int) (*mdns.Server, error) {
 	host, err := os.Hostname()
 	if err != nil {
 		return nil, err
 	}
 
-	info := []string{"PeerId goes here", "version info goes here"}
+	info := []string{string(port), "PeerId goes here", "version info goes here"}
 	iface, ips := discoveryNetwork()
 	entry, err := mdns.NewMDNSService(host, serviceDNSName, "", "", 8000, ips, info)
 	if err != nil {
