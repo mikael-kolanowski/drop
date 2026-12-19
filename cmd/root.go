@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikael-kolanowski/drop/cmd/service"
+	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
 )
 
