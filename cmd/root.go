@@ -5,11 +5,14 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	"uuid"
 
 	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
@@ -28,7 +31,13 @@ to quickly create a Cobra application.`,
 
 	Args: validateInput,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("root called")
+		offer := createOffer(cmd, args)
+
+
+		http.HandleFunc("GET /offer", handleManifest(offer))
+		http.HandleFunc("GET /offer/{id}", handleAcceptOffer(offer))
+
+		go http.ListenAndServe(":8080", nil)
 
 		server, err := service.Advertise()
 		if err != nil {
@@ -50,6 +59,38 @@ to quickly create a Cobra application.`,
 
 		return nil
 	},
+}
+
+func handleManifest(offer service.Offer) func(w http.ResponseWriter, _ *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, offer.UUID.String())
+	}
+}
+
+func handleAcceptOffer(offer service.Offer) func(w http.ResponseWriter, req *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idString := r.PathValue("id")
+		if uuid.MustParse(idString) != offer.UUID {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, offer.Content)
+	}
+}
+
+func createOffer(cmd *cobra.Command, args []string) service.Offer {
+	textFlag := cmd.Flags().Lookup("text")
+	if textFlag.Changed {
+		content := textFlag.Value.String()
+		size := len(content)
+		return service.Offer{
+			UUID: uuid.New(),
+			Kind: service.OfferKindText,
+			Content: content,
+			Size: uint(size),
+		}
+	}
+	return service.Offer{}
 }
 
 func validateInput(cmd *cobra.Command, args []string) error {
