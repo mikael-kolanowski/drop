@@ -5,8 +5,14 @@ package cmd
 
 import (
 	"fmt"
+	"log"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/hashicorp/mdns"
+	"github.com/mikael-kolanowski/drop/cmd/service"
 	"github.com/spf13/cobra"
 )
 
@@ -22,8 +28,39 @@ This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 
 	Args: validateInput,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Println("root called")
+
+		host, err := os.Hostname()
+		if err != nil {
+			return err
+		}
+		info := []string{"PeerId goes here", "version info goes here"}
+		entry, err := mdns.NewMDNSService(host, service.ServiceDNSName, "", "", 8000, nil, info)
+		if err != nil {
+			return err
+		}
+
+		server, err := mdns.NewServer(&mdns.Config{Zone: entry})
+		if err != nil {
+			return err
+		}
+
+		defer server.Shutdown()
+
+		// Clean exit.
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		select {
+		case <-sig:
+			// Exit by user
+		case <-time.After(time.Second * 120):
+			// Exit by timeout
+		}
+
+		log.Println("Shutting down.")
+
+		return nil
 	},
 }
 
