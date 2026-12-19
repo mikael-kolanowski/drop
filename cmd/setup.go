@@ -3,10 +3,10 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/mikael-kolanowski/drop/identity"
 	"github.com/spf13/cobra"
 )
 
-// setupCmd represents the setup command
 var setupCmd = &cobra.Command{
 	Use:   "setup",
 	Short: "A brief description of your command",
@@ -18,6 +18,9 @@ This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("setup called")
+		keypair := identity.GenerateKeypair()
+
+		fmt.Println(identity.Fingerprint(keypair))
 	},
 }
 
