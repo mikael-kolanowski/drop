@@ -3,6 +3,7 @@ package service
 import (
 	"net"
 	"os"
+	"strconv"
 
 	"github.com/hashicorp/mdns"
 )
@@ -17,7 +18,7 @@ func Advertise(port int) (*mdns.Server, error) {
 		return nil, err
 	}
 
-	info := []string{string(port), "PeerId goes here", "version info goes here"}
+	info := []string{strconv.Itoa(port), "PeerId goes here", "version info goes here"}
 	iface, ips := discoveryNetwork()
 	entry, err := mdns.NewMDNSService(host, serviceDNSName, "", "", 8000, ips, info)
 	if err != nil {
