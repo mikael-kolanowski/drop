@@ -32,46 +32,61 @@ to quickly create a Cobra application.`,
 
 	Args: validateInput,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		offer, r := createOffer(cmd, args)
+		cmd.SilenceUsage = true
+		offer, r, err := createOffer(cmd, args)
+		if err != nil {
+			return err
+		}
+		defer r.Close()
 
-		server, err := service.NewServer(offer, r)
-		go server.Serve()
-		log.Infof("Sharing %s", offer)
+		server, err := service.StartServer(offer, r)
+		if err != nil {
+			return err
+		}
+		defer server.Close()
 
 		mdnsServer, err := service.Advertise(server.Port)
 		if err != nil {
 			return err
 		}
-		defer mdnsServer.Shutdown()
+		log.Infof("Sharing %s", offer)
 
-		// Clean exit.
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		select {
-		// Exit by user
-		case <-sig:
-		// Exit by timeout
-		case <-time.After(time.Second * 120):
-		// Exit upon receipt
-		case <-server.Done:
+		case <-ctx.Done():
+		case <-time.After(2 * time.Minute):
+		case err = <-server.Done:
 		}
-
+		mdnsServer.Shutdown()
 		log.Info("Shutting down.")
-
+		if ctx.Err() != nil {
+			return nil
+		}
+		// An offer can expire mid-transfer. Drain the handler and collect its result.
+		if shutdownErr := server.Shutdown(ctx); shutdownErr != nil {
+			return shutdownErr
+		}
+		select {
+		case err = <-server.Done:
+		default:
+		}
+		if err != nil {
+			return fmt.Errorf("sharing offer: %w", err)
+		}
 		return nil
 	},
 }
 
-func createOffer(cmd *cobra.Command, args []string) (service.Offer, io.Reader) {
+func createOffer(cmd *cobra.Command, args []string) (service.Offer, io.ReadCloser, error) {
 	textFlag := cmd.Flags().Lookup("text")
 	if textFlag.Changed {
 		content := textFlag.Value.String()
-		size := len(content)
 		return service.Offer{
 			UUID: uuid.New(),
 			Kind: service.OfferKindText,
-			Size: size,
-		}, strings.NewReader(content)
+			Size: int64(len(content)),
+		}, io.NopCloser(strings.NewReader(content)), nil
 	}
 
 	filename := args[0]
@@ -106,6 +121,9 @@ func validateInput(cmd *cobra.Command, args []string) error {
 	if count > 1 {
 		return fmt.Errorf("provide only one of: a filepath argument, --text, or --stdin")
 	}
+	if hasStdin {
+		return fmt.Errorf("--stdin is not supported yet")
+	}
 
 	return nil
 }
@@ -120,7 +138,7 @@ func Execute() {
 func init() {
 	configureLogging()
 	rootCmd.Flags().StringP("text", "t", "", "The text value to use instead of a file")
-	rootCmd.Flags().Bool("stdin", false, "Whether to read the value from stdin")
+	rootCmd.Flags().Bool("stdin", false, "Read from stdin (not yet supported)")
 }
 
 func configureLogging() {

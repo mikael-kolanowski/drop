@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"charm.land/huh/v2"
@@ -19,14 +20,18 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return service.Discover(func(peer *service.Peer) {
-			offer, host := service.GetManifest(peer)
-
-			shouldAccept := prompt(cmd, offer, host)
-			if shouldAccept {
-				service.AcceptOffer(peer, offer)
+		cmd.SilenceUsage = true
+		var failures error
+		err := service.Discover(func(peer *service.Peer) {
+			offer, err := service.GetManifest(peer)
+			if err == nil && prompt(cmd, offer, peer.Host) {
+				err = service.AcceptOffer(peer, offer)
+			}
+			if err != nil {
+				failures = errors.Join(failures, fmt.Errorf("%s: %w", peer.Host, err))
 			}
 		})
+		return errors.Join(err, failures)
 	},
 }
 

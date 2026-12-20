@@ -2,17 +2,23 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"strconv"
+	"sync/atomic"
+	"time"
 	"uuid"
 
 	"charm.land/log/v2"
 )
 
 type OfferKind int
+
+const transferTimeout = 2 * time.Minute
 
 const (
 	OfferKindText = iota
@@ -23,7 +29,7 @@ type Offer struct {
 	UUID     uuid.UUID `json:"uuid"`
 	Kind     OfferKind `json:"kind"`
 	Filename string    `json:"filename,omitempty"`
-	Size     int       `json:"size"`
+	Size     int64     `json:"size"`
 }
 
 func (o Offer) String() string {
@@ -37,63 +43,90 @@ func (o Offer) String() string {
 	}
 }
 
-func NewFileOffer(filePath string) (Offer, *os.File) {
-	file, _ := os.Open(filePath)
-	fileInfo, _ := file.Stat()
+func NewFileOffer(filePath string) (Offer, *os.File, error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return Offer{}, nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return Offer{}, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		file.Close()
+		return Offer{}, nil, fmt.Errorf("%s is not a regular file", filePath)
+	}
 	return Offer{
 		UUID:     uuid.New(),
 		Kind:     OfferKindFile,
-		Filename: filePath,
-		Size:     int(fileInfo.Size()),
-	}, file
+		Filename: info.Name(),
+		Size:     info.Size(),
+	}, file, nil
 }
 
-func handleManifest(offer Offer) func(w http.ResponseWriter, _ *http.Request) {
+func handleManifest(offer Offer) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		marshalled, _ := json.Marshal(offer)
-		io.WriteString(w, string(marshalled))
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(offer); err != nil {
+			log.Error("Sending manifest", "err", err)
+		}
 	}
 }
 
-func handleAcceptOffer(offer Offer, r io.Reader, done chan<- bool) func(w http.ResponseWriter, req *http.Request) {
+func handleAcceptOffer(offer Offer, r io.Reader, done chan<- error) http.HandlerFunc {
+	var claimed atomic.Bool
 	return func(w http.ResponseWriter, req *http.Request) {
-		idString := req.PathValue("id")
-		if uuid.MustParse(idString) != offer.UUID {
-			http.Error(w, "no such offer", http.StatusNotFound)
+		// Go also routes HEAD requests to GET handlers. Only GET consumes the reader.
+		if req.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		data, _ := io.ReadAll(r)
-		io.WriteString(w, string(data))
-		done <- true
-		log.Info("Done.")
+		if claimed.Swap(true) {
+			http.Error(w, "offer already accepted", http.StatusGone)
+			return
+		}
+
+		w.Header().Set("Content-Length", strconv.FormatInt(offer.Size, 10))
+		n, err := io.CopyN(w, r, offer.Size)
+		if err == nil {
+			err = http.NewResponseController(w).Flush()
+		}
+		if err != nil {
+			err = fmt.Errorf("sent %d of %d bytes: %w", n, offer.Size, err)
+		}
+		done <- err
 	}
 }
 
 type Server struct {
-	Port     int
-	Done     <-chan bool
-	server   *http.Server
-	listener net.Listener
+	*http.Server
+	Port int
+	Done <-chan error
 }
 
-func (s *Server) Serve() {
-	s.server.Serve(s.listener)
-}
-
-func NewServer(offer Offer, r io.Reader) (*Server, error) {
-	done := make(chan bool)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/offer", handleManifest(offer))
-	mux.HandleFunc("/offer/{id}", handleAcceptOffer(offer, r, done))
-
-	// Get an OS-assigned port
+func StartServer(offer Offer, r io.Reader) (*Server, error) {
 	listener, err := net.Listen("tcp", ":0")
 	if err != nil {
 		return nil, err
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 
-	server := &http.Server{Handler: mux}
+	done := make(chan error, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /offer", handleManifest(offer))
+	mux.HandleFunc("GET /offer/"+offer.UUID.String(), handleAcceptOffer(offer, r, done))
 
-	return &Server{Port: port, server: server, listener: listener, Done: done}, nil
+	server := &http.Server{
+		Handler:      mux,
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: transferTimeout,
+	}
+	go func() {
+		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			done <- err
+		}
+	}()
+	return &Server{Server: server, Port: port, Done: done}, nil
 }
