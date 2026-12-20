@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 
+	"charm.land/huh/v2"
 	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
 )
@@ -23,19 +24,32 @@ to quickly create a Cobra application.`,
 			fmt.Printf("Discovered peer: %s\n", peer.Host)
 			offer, host := service.GetManifest(peer)
 
-			fmt.Printf("%s is offering %d bytes\n", host, offer.Size)
-
-			service.AcceptOffer(peer, offer)
+			shouldAccept := prompt(cmd, offer, host)
+			if shouldAccept {
+				service.AcceptOffer(peer, offer)
+			}
 		})
 	},
 }
 
+func prompt(cmd *cobra.Command, offer service.Offer, host string) bool {
+	var accepted bool
+
+	err := huh.NewConfirm().
+		Title(fmt.Sprintf("%s is offering %d bytes. Accept?", host, offer.Size)).
+		Affirmative("Yes").
+		Negative("No").
+		Value(&accepted).
+		Run()
+
+	// Treat Ctrl+C, Esc, or I/O errors as declining
+	if err != nil {
+		return false
+	}
+
+	return accepted
+}
+
 func init() {
-
-
-
-
-
-
 	rootCmd.AddCommand(receiveCmd)
 }
