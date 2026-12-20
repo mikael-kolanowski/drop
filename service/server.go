@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"os"
 	"uuid"
+
+	"charm.land/log/v2"
 )
 
 type OfferKind int
@@ -64,7 +65,7 @@ func handleAcceptOffer(offer Offer, r io.Reader, done chan<- bool) func(w http.R
 		data, _ := io.ReadAll(r)
 		io.WriteString(w, string(data))
 		done <- true
-		log.Printf("Done.\n")
+		log.Info("Done.")
 	}
 }
 

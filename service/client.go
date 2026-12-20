@@ -2,20 +2,19 @@ package service
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
+
+	"charm.land/log/v2"
 )
 
 func GetManifest(peer *Peer) (Offer, string) {
 	url := peer.URL() + "/offer"
-	fmt.Println(url)
 	res, err := http.Get(url)
 	body, err := io.ReadAll(res.Body)
 	if res.StatusCode > 299 {
-		log.Fatalf("Response failed with status code: %d\n", res.StatusCode)
+		log.Fatalf("Response failed with status code: %d", res.StatusCode)
 	}
 	if err != nil {
 		log.Fatal(err)

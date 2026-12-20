@@ -6,7 +6,6 @@ package cmd
 import (
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/signal"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"time"
 	"uuid"
 
+	"charm.land/lipgloss/v2"
+	"charm.land/log/v2"
 	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
 )
@@ -35,7 +36,7 @@ to quickly create a Cobra application.`,
 
 		server, err := service.NewServer(offer, r)
 		go server.Serve()
-		log.Printf("Sharing %s\n", offer)
+		log.Infof("Sharing %s", offer)
 
 		mdnsServer, err := service.Advertise(server.Port)
 		if err != nil {
@@ -55,7 +56,7 @@ to quickly create a Cobra application.`,
 		case <-server.Done:
 		}
 
-		log.Println("Shutting down.")
+		log.Info("Shutting down.")
 
 		return nil
 	},
@@ -117,6 +118,35 @@ func Execute() {
 }
 
 func init() {
+	configureLogging()
 	rootCmd.Flags().StringP("text", "t", "", "The text value to use instead of a file")
 	rootCmd.Flags().Bool("stdin", false, "Whether to read the value from stdin")
+}
+
+func configureLogging() {
+	level := func(name, color string) lipgloss.Style {
+		return lipgloss.NewStyle().
+			SetString(name).
+			Bold(true).
+			Width(5).
+			Foreground(lipgloss.Color(color))
+	}
+
+	log.SetTimeFormat("15:04:05")
+	log.SetStyles(&log.Styles{
+		Timestamp: lipgloss.NewStyle().Foreground(lipgloss.Color("#9399b2")),
+		Caller:    lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#9399b2")),
+		Prefix:    lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#cba6f7")),
+		Message:   lipgloss.NewStyle().Foreground(lipgloss.Color("#cdd6f4")),
+		Key:       lipgloss.NewStyle().Foreground(lipgloss.Color("#89b4fa")),
+		Value:     lipgloss.NewStyle().Foreground(lipgloss.Color("#f5c2e7")),
+		Separator: lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#9399b2")),
+		Levels: map[log.Level]lipgloss.Style{
+			log.DebugLevel: level("DEBUG", "#89b4fa"),
+			log.InfoLevel:  level("INFO", "#a6e3a1"),
+			log.WarnLevel:  level("WARN", "#f9e2af"),
+			log.ErrorLevel: level("ERROR", "#f38ba8"),
+			log.FatalLevel: level("FATAL", "#cba6f7"),
+		},
+	})
 }
