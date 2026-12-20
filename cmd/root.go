@@ -34,8 +34,8 @@ to quickly create a Cobra application.`,
 		offer, r := createOffer(cmd, args)
 
 		server, err := service.NewServer(offer, r)
-
 		go server.Serve()
+		log.Printf("Sharing %s\n", offer)
 
 		mdnsServer, err := service.Advertise(server.Port)
 		if err != nil {
@@ -72,7 +72,9 @@ func createOffer(cmd *cobra.Command, args []string) (service.Offer, io.Reader) {
 			Size: size,
 		}, strings.NewReader(content)
 	}
-	return service.Offer{}, nil
+
+	filename := args[0]
+	return service.NewFileOffer(filename)
 }
 
 func validateInput(cmd *cobra.Command, args []string) error {

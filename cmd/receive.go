@@ -19,9 +19,7 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("receive called")
 		return service.Discover(func(peer *service.Peer) {
-			fmt.Printf("Discovered peer: %s\n", peer.Host)
 			offer, host := service.GetManifest(peer)
 
 			shouldAccept := prompt(cmd, offer, host)
@@ -35,8 +33,9 @@ to quickly create a Cobra application.`,
 func prompt(cmd *cobra.Command, offer service.Offer, host string) bool {
 	var accepted bool
 
+	title := fmt.Sprintf("%s is offering %s. Accept?", host, offer.String())
 	err := huh.NewConfirm().
-		Title(fmt.Sprintf("%s is offering %d bytes. Accept?", host, offer.Size)).
+		Title(title).
 		Affirmative("Yes").
 		Negative("No").
 		Value(&accepted).

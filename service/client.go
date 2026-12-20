@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 )
 
 func GetManifest(peer *Peer) (Offer, string) {
@@ -17,26 +18,28 @@ func GetManifest(peer *Peer) (Offer, string) {
 		log.Fatalf("Response failed with status code: %d\n", res.StatusCode)
 	}
 	if err != nil {
-			log.Fatal(err)
+		log.Fatal(err)
 	}
-		// fmt.Printf("%s", body)
 
 	var offer Offer
-		err = json.Unmarshal(body, &offer)
+	err = json.Unmarshal(body, &offer)
 	return offer, peer.Host
 }
 
 func AcceptOffer(peer *Peer, offer Offer) {
-		url := peer.URL() + "/offer/" + offer.UUID.String()
-		res, err := http.Get(url)
-		// TODO io.Copy
-		body, err := io.ReadAll(res.Body)
-		if err != nil {
-				log.Fatal(err)
-		}
+	url := peer.URL() + "/offer/" + offer.UUID.String()
+	res, err := http.Get(url)
 
-		// TODO: decide what do to with the bloody thing based on it's kind
-		fmt.Println(string(body))
+	var w io.Writer
+	switch offer.Kind {
+	case OfferKindText:
+		w = os.Stdout
+	case OfferKindFile:
+		w, err = os.Create(offer.Filename)
+	}
+
+	io.Copy(w, res.Body)
+	if err != nil {
+		log.Fatal(err)
+	}
 }
-
-

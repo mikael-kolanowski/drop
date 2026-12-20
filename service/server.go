@@ -2,9 +2,12 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"os"
 	"uuid"
 )
 
@@ -20,6 +23,28 @@ type Offer struct {
 	Kind     OfferKind `json:"kind"`
 	Filename string    `json:"filename,omitempty"`
 	Size     int       `json:"size"`
+}
+
+func (o Offer) String() string {
+	switch o.Kind {
+	case OfferKindText:
+		return fmt.Sprintf("%d bytes", o.Size)
+	case OfferKindFile:
+		return fmt.Sprintf("%s (%d bytes)", o.Filename, o.Size)
+	default:
+		return ""
+	}
+}
+
+func NewFileOffer(filePath string) (Offer, *os.File) {
+	file, _ := os.Open(filePath)
+	fileInfo, _ := file.Stat()
+	return Offer{
+		UUID:     uuid.New(),
+		Kind:     OfferKindFile,
+		Filename: filePath,
+		Size:     int(fileInfo.Size()),
+	}, file
 }
 
 func handleManifest(offer Offer) func(w http.ResponseWriter, _ *http.Request) {
@@ -39,6 +64,7 @@ func handleAcceptOffer(offer Offer, r io.Reader, done chan<- bool) func(w http.R
 		data, _ := io.ReadAll(r)
 		io.WriteString(w, string(data))
 		done <- true
+		log.Printf("Done.\n")
 	}
 }
 
