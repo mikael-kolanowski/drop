@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -12,7 +13,6 @@ import (
 	"syscall"
 	"time"
 	"uuid"
-	"io"
 
 	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
@@ -47,10 +47,12 @@ to quickly create a Cobra application.`,
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 		select {
+		// Exit by user
 		case <-sig:
-			// Exit by user
+		// Exit by timeout
 		case <-time.After(time.Second * 120):
-			// Exit by timeout
+		// Exit upon receipt
+		case <-server.Done:
 		}
 
 		log.Println("Shutting down.")

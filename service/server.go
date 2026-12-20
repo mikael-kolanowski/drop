@@ -29,7 +29,7 @@ func handleManifest(offer Offer) func(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
-func handleAcceptOffer(offer Offer, r io.Reader) func(w http.ResponseWriter, req *http.Request) {
+func handleAcceptOffer(offer Offer, r io.Reader, done chan<- bool) func(w http.ResponseWriter, req *http.Request) {
 	return func(w http.ResponseWriter, req *http.Request) {
 		idString := req.PathValue("id")
 		if uuid.MustParse(idString) != offer.UUID {
@@ -38,11 +38,13 @@ func handleAcceptOffer(offer Offer, r io.Reader) func(w http.ResponseWriter, req
 		}
 		data, _ := io.ReadAll(r)
 		io.WriteString(w, string(data))
+		done <- true
 	}
 }
 
 type Server struct {
 	Port     int
+	Done     <-chan bool
 	server   *http.Server
 	listener net.Listener
 }
@@ -52,9 +54,10 @@ func (s *Server) Serve() {
 }
 
 func NewServer(offer Offer, r io.Reader) (*Server, error) {
+	done := make(chan bool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/offer", handleManifest(offer))
-	mux.HandleFunc("/offer/{id}", handleAcceptOffer(offer, r))
+	mux.HandleFunc("/offer/{id}", handleAcceptOffer(offer, r, done))
 
 	// Get an OS-assigned port
 	listener, err := net.Listen("tcp", ":0")
@@ -65,5 +68,5 @@ func NewServer(offer Offer, r io.Reader) (*Server, error) {
 
 	server := &http.Server{Handler: mux}
 
-	return &Server{Port: port, server: server, listener: listener}, nil
+	return &Server{Port: port, server: server, listener: listener, Done: done}, nil
 }
