@@ -8,9 +8,11 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	"uuid"
+	"io"
 
 	"github.com/mikael-kolanowski/drop/service"
 	"github.com/spf13/cobra"
@@ -29,9 +31,9 @@ to quickly create a Cobra application.`,
 
 	Args: validateInput,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		offer := createOffer(cmd, args)
+		offer, r := createOffer(cmd, args)
 
-		server, err := service.NewServer(offer)
+		server, err := service.NewServer(offer, r)
 
 		go server.Serve()
 
@@ -57,7 +59,7 @@ to quickly create a Cobra application.`,
 	},
 }
 
-func createOffer(cmd *cobra.Command, args []string) service.Offer {
+func createOffer(cmd *cobra.Command, args []string) (service.Offer, io.Reader) {
 	textFlag := cmd.Flags().Lookup("text")
 	if textFlag.Changed {
 		content := textFlag.Value.String()
@@ -65,11 +67,10 @@ func createOffer(cmd *cobra.Command, args []string) service.Offer {
 		return service.Offer{
 			UUID: uuid.New(),
 			Kind: service.OfferKindText,
-			Content: content,
-			Size: uint(size),
-		}
+			Size: size,
+		}, strings.NewReader(content)
 	}
-	return service.Offer{}
+	return service.Offer{}, nil
 }
 
 func validateInput(cmd *cobra.Command, args []string) error {

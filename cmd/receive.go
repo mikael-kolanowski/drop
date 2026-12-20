@@ -20,11 +20,22 @@ to quickly create a Cobra application.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Println("receive called")
 		return service.Discover(func(peer *service.Peer) {
-			fmt.Printf("Discovered peer: %v\n", peer)
+			fmt.Printf("Discovered peer: %s\n", peer.Host)
+			offer, host := service.GetManifest(peer)
+
+			fmt.Printf("%s is offering %d bytes\n", host, offer.Size)
+
+			service.AcceptOffer(peer, offer)
 		})
 	},
 }
 
 func init() {
+
+
+
+
+
+
 	rootCmd.AddCommand(receiveCmd)
 }

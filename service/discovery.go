@@ -2,6 +2,7 @@ package service
 
 import (
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -10,7 +11,18 @@ import (
 
 const serviceDNSName = "_drop._tcp"
 
-type Peer = mdns.ServiceEntry
+type Peer struct {
+	*mdns.ServiceEntry
+}
+
+func (p *Peer) URL() string {
+	host := p.AddrV4.String()
+	if p.AddrV4 == nil {
+		host = p.AddrV6IPAddr.String()
+	}
+	u := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(p.Port))}
+	return u.String()
+}
 
 func Advertise(port int) (*mdns.Server, error) {
 	host, err := os.Hostname()
@@ -18,9 +30,9 @@ func Advertise(port int) (*mdns.Server, error) {
 		return nil, err
 	}
 
-	info := []string{strconv.Itoa(port), "PeerId goes here", "version info goes here"}
+	info := []string{"PeerId goes here", "version info goes here"}
 	iface, ips := discoveryNetwork()
-	entry, err := mdns.NewMDNSService(host, serviceDNSName, "", "", 8000, ips, info)
+	entry, err := mdns.NewMDNSService(host, serviceDNSName, "", "", port, ips, info)
 	if err != nil {
 		return nil, err
 	}
@@ -29,12 +41,12 @@ func Advertise(port int) (*mdns.Server, error) {
 }
 
 func Discover(onPeer func(*Peer)) error {
-	entries := make(chan *Peer, 4)
+	entries := make(chan *mdns.ServiceEntry, 4)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for entry := range entries {
-			onPeer(entry)
+			onPeer(&Peer{entry})
 		}
 	}()
 
